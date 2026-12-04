@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>５つくり</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js (効果音用) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Zen Maru Gothic -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            -webkit-touch-callout: none; /* iOS Safariの長押しメニューを無効化 */
+            -webkit-user-select: none;   /* テキスト選択を無効化 */
+            user-select: none;
+        }
+        body { 
+            touch-action: manipulation; /* ダブルタップによるズームを無効化 */
+            /* かわいい太丸ゴシック */
+            font-family: 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'BIZ UDGothic', sans-serif;
+            background-color: #4ade80;
+        }
+        /* カード裏面のストライプ模様 */
+        .card-pattern {
+            background-color: #f97316;
+            background-image: repeating-linear-gradient(45deg, transparent, transparent 12px, rgba(255,255,255,0.4) 12px, rgba(255,255,255,0.4) 24px);
+        }
+        /* 不正解時の横揺れアニメーション */
+        .shake { animation: shake 0.4s; }
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+            100% { transform: translateX(0); }
+        }
+
+        /* 山札のアピールアニメーション */
+        @keyframes poyopoyo {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        .poyopoyo { animation: poyopoyo 1s infinite; }
+
+        /* スクロールバー非表示 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* カードの基本サイズ（レスポンシブ） */
+        .card-base {
+            width: 3.6rem; height: 5rem;
+            border-width: 3px;
+        }
+        @media (min-width: 640px) {
+            .card-base { width: 5.2rem; height: 7.2rem; }
+        }
+        @media (min-width: 1024px) {
+            .card-base { width: 5.8rem; height: 8rem; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 flex items-center justify-center w-full h-[100dvh] overflow-hidden select-none font-bold">
+    <!-- 16:9の比率を保つメインコンテナ (画面内に必ず収まる) -->
+    <div id="app-container" class="relative bg-[#4ade80] w-[100vw] h-[56.25vw] max-w-[177.78dvh] max-h-[100dvh] flex flex-col text-gray-900 shadow-2xl overflow-hidden rounded-none sm:rounded-2xl">
+
+        <!-- サウンド切り替え＆ルールボタン (右上常駐) -->
+        <div class="absolute top-2 right-2 z-50 flex gap-2">
+            <button id="btn-help" class="bg-white/90 hover:bg-white text-orange-600 border-2 border-orange-400 w-8 h-8 sm:w-10 sm:h-10 rounded-full font-black text-base sm:text-xl shadow-md flex items-center justify-center active:scale-95 transition-transform" title="あそびかた">？</button>
+            <button id="btn-mute" class="bg-white/90 hover:bg-white text-blue-600 border-2 border-blue-400 w-8 h-8 sm:w-10 sm:h-10 rounded-full font-black text-base sm:text-xl shadow-md flex items-center justify-center active:scale-95 transition-transform" title="おとのオン/オフ">🔊</button>
+        </div>
+
+        <!-- タイトル画面 -->
+        <div id="screen-title" class="absolute inset-0 z-40 flex flex-col items-center justify-center transition-opacity duration-500" style="background-color: #FFEBFF;">
+            <div class="flex items-center justify-center mb-6 sm:mb-12 select-none">
+                <div class="text-[6rem] sm:text-[9rem] md:text-[11rem] font-black text-[#a3e635] drop-shadow-[0_8px_0_#65a30d] sm:drop-shadow-[0_10px_0_#65a30d] -rotate-6" style="-webkit-text-stroke: 4px white;">５</div>
+                <div class="text-[3.5rem] sm:text-[6rem] md:text-[8rem] font-black text-[#a3e635] drop-shadow-[0_6px_0_#65a30d] sm:drop-shadow-[0_8px_0_#65a30d] mt-6 sm:mt-8" style="-webkit-text-stroke: 3px white;">つくり</div>
+            </div>
+
+            <!-- モード選択ボタン -->
+            <div class="flex flex-row gap-4 md:gap-8 w-[90%] max-w-2xl px-2">
+                <button id="btn-mode-cpu" class="flex-1 bg-blue-500 hover:bg-blue-400 text-white py-3 sm:py-4 rounded-2xl font-black border-b-8 border-blue-700 active:border-b-0 active:translate-y-2 transition-all text-base sm:text-xl md:text-2xl shadow-lg leading-tight cursor-pointer">
+                    コンピューター<br>と あそぶ
+                </button>
+                <button id="btn-mode-pvp" class="flex-1 bg-pink-500 hover:bg-pink-400 text-white py-3 sm:py-4 rounded-2xl font-black border-b-8 border-pink-700 active:border-b-0 active:translate-y-2 transition-all text-base sm:text-xl md:text-2xl shadow-lg leading-tight cursor-pointer">
+                    ふたり<br>で あそぶ
+                </button>
+            </div>
+        </div>
+
+        <!-- あそびかたモーダル -->
+        <div id="modal-help" class="absolute inset-0 z-50 bg-black/60 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
+            <div class="bg-white rounded-3xl border-8 border-orange-400 p-5 sm:p-8 max-w-lg w-full text-center shadow-2xl">
+                <h3 class="text-2xl sm:text-3xl font-black text-orange-500 mb-4">あそびかた</h3>
+                <div class="text-left text-sm sm:text-lg space-y-3 text-gray-700 mb-6 bg-orange-50 p-4 rounded-2xl border-2 border-orange-200">
+                    <p>① <span class="text-orange-600 font-black">やまふだ</span> を タッチして カードを １まい ひきます。</p>
+                    <p>② ひいた カードと、じぶんの てふだを あわせて <span class="text-red-500 font-black text-lg sm:text-xl">「５」</span> に なったら てふだを タッチ！ ⭐が １つ もらえます。</p>
+                    <p>③ 「５」が つくれない ときは <span class="text-blue-600 font-black">「５は できない」</span> を おして、てふだに いれます。</p>
+                    <p>④ やまふだが なくなったら おわり！ ⭐が おおい ほうが かち！</p>
+                </div>
+                <button id="btn-close-help" class="bg-orange-500 hover:bg-orange-400 text-white px-8 py-2.5 rounded-2xl font-black text-lg sm:text-xl border-b-4 border-orange-700 active:border-b-0 active:translate-y-1 transition-all">わかった！</button>
+            </div>
+        </div>
+
+        <!-- ゲーム画面 -->
+        <div id="screen-game" class="absolute inset-0 flex flex-col hidden opacity-0 transition-opacity duration-500 bg-[#4ade80]">
+            
+            <!-- P1エリア (上部: コンピューター または 2プレイヤー) -->
+            <div id="area-p1" class="flex-1 min-h-0 flex flex-col items-center p-1 sm:p-2 relative">
+                <div class="absolute top-2 left-2 z-10 flex items-center gap-2">
+                    <div class="text-xs md:text-sm font-black text-blue-700 bg-white px-2.5 py-0.5 rounded-md border-2 border-blue-300 shadow-sm" id="name-p1">2プレイヤー</div>
+                    <div id="score-p1" class="flex flex-wrap gap-0.5 text-yellow-400 text-xl sm:text-3xl drop-shadow-md"></div>
+                </div>
+                <div class="absolute bottom-1 sm:bottom-2 left-1/2 -translate-x-1/2 z-10">
+                    <!-- P1 パスボタン (2人対戦時のみ表示) -->
+                    <button id="btn-pass-p1" class="bg-gray-400 text-white border-4 border-gray-500 px-4 py-1 rounded-full font-black hidden opacity-50 cursor-not-allowed transition-all text-xs md:text-sm">５は できない</button>
+                </div>
+                <!-- P1 手札 -->
+                <div id="hand-p1" class="flex-1 flex flex-wrap justify-center content-center gap-1.5 sm:gap-2.5 w-full max-w-4xl pt-6 pb-6 sm:pt-8 sm:pb-8">
+                    <!-- 手札カードがここに入る -->
+                </div>
+            </div>
+
+            <!-- 中央エリア (山札と引いたカード) -->
+            <div class="py-1.5 sm:py-3 flex-none bg-yellow-300 border-y-4 border-yellow-400 flex items-center justify-center relative z-20 shadow-md">
+                <div class="flex items-center justify-center w-full max-w-md gap-8 sm:gap-20">
+                    <!-- 山札 -->
+                    <div class="flex flex-col items-center justify-center">
+                        <div id="deck" class="card-base card-pattern rounded-xl shadow-lg border-4 border-white cursor-pointer transition-transform relative flex items-center justify-center">
+                            <span class="text-white font-black text-2xl sm:text-3xl drop-shadow-md">？</span>
+                        </div>
+                        <div class="mt-1 text-xs sm:text-sm font-black text-orange-800 bg-white px-2.5 py-0.5 rounded-md border-2 border-orange-300 whitespace-nowrap shadow-sm">
+                            やまふだ: <span id="deck-count">20</span>
+                        </div>
+                    </div>
+
+                    <!-- 引いたカード領域 -->
+                    <div class="flex flex-col items-center relative justify-center">
+                        <div id="drawn-card-slot" class="card-base rounded-xl border-4 border-dashed border-orange-400/60 bg-white/40 flex items-center justify-center relative">
+                            <div id="drawn-card" class="card-base bg-white text-black rounded-xl shadow-lg border-4 border-blue-500 flex flex-col items-center justify-center font-black hidden absolute inset-0">
+                                <!-- 引いた数字 -->
+                            </div>
+                        </div>
+                        <div class="mt-1 text-xs sm:text-sm font-black text-white bg-blue-600 px-3 py-0.5 rounded-full border-2 border-white shadow-sm whitespace-nowrap" id="turn-indicator">
+                            -- ばん --
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- P0エリア (下部: あなた または 1プレイヤー) -->
+            <div id="area-p0" class="flex-1 min-h-0 flex flex-col items-center p-1 sm:p-2 relative">
+                <div class="absolute top-1 sm:top-2 left-1/2 -translate-x-1/2 z-10">
+                    <!-- P0 パスボタン -->
+                    <button id="btn-pass-p0" class="bg-gray-400 text-white border-4 border-gray-500 px-4 py-1 rounded-full font-black opacity-50 cursor-not-allowed transition-all text-xs md:text-sm">５は できない</button>
+                </div>
+                <div class="absolute bottom-2 left-2 z-10 flex items-center gap-2">
+                    <div class="text-xs md:text-sm font-black text-red-600 bg-white px-2.5 py-0.5 rounded-md border-2 border-red-300 shadow-sm" id="name-p0">あなた</div>
+                    <div id="score-p0" class="flex flex-wrap gap-0.5 text-yellow-400 text-xl sm:text-3xl drop-shadow-md"></div>
+                </div>
+                
+                <!-- P0 手札 -->
+                <div id="hand-p0" class="flex-1 flex flex-wrap justify-center content-center gap-1.5 sm:gap-2.5 w-full max-w-4xl pt-6 pb-6 sm:pt-8 sm:pb-8">
+                    <!-- 手札カードがここに入る -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- リザルト画面 -->
+        <div id="screen-result" class="absolute inset-0 z-50 bg-slate-900/85 flex flex-col items-center justify-center hidden opacity-0 transition-opacity duration-700 p-4">
+            <div class="bg-white p-6 sm:p-10 rounded-3xl shadow-2xl flex flex-col items-center border-8 border-yellow-400 max-w-xl w-full">
+                <h2 id="result-title" class="text-4xl sm:text-6xl md:text-7xl font-black mb-6 text-red-500 animate-bounce text-center" style="-webkit-text-stroke: 2px white;">かち！</h2>
+                
+                <div class="flex justify-around w-full gap-4 text-xl sm:text-3xl font-black mb-8 bg-yellow-50 p-4 rounded-2xl border-4 border-yellow-200">
+                    <div class="text-center flex-1 flex flex-col items-center justify-end">
+                        <div id="result-name-p0" class="text-red-600 mb-2 leading-tight text-base sm:text-2xl">あなた</div>
+                        <div class="text-yellow-500 text-4xl sm:text-5xl mb-1 drop-shadow">⭐</div>
+                        <div id="result-score-p0" class="text-gray-800 text-2xl sm:text-4xl">0 まい</div>
+                    </div>
+                    <div class="w-1 bg-yellow-200 rounded-full"></div>
+                    <div class="text-center flex-1 flex flex-col items-center justify-end">
+                        <div id="result-name-p1" class="text-blue-700 mb-2 leading-tight text-base sm:text-2xl">コンピューター</div>
+                        <div class="text-yellow-500 text-4xl sm:text-5xl mb-1 drop-shadow">⭐</div>
+                        <div id="result-score-p1" class="text-gray-800 text-2xl sm:text-4xl">0 まい</div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3 w-full justify-center">
+                    <button id="btn-restart" class="bg-blue-500 text-white px-6 py-3 sm:py-4 rounded-2xl font-black text-lg sm:text-2xl hover:bg-blue-400 border-b-8 border-blue-700 active:border-b-0 active:translate-y-2 transition-all shadow-lg cursor-pointer">
+                        もういちど あそぶ
+                    </button>
+                    <button id="btn-quit" class="bg-gray-400 hover:bg-gray-300 text-white px-6 py-3 sm:py-4 rounded-2xl font-black text-lg sm:text-xl border-b-8 border-gray-600 active:border-b-0 active:translate-y-2 transition-all shadow-md cursor-pointer">
+                        タイトルへ
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- サウンド初期化と効果音制御 (Tone.js) ---
+        let isMuted = false;
+        let soundInitialized = false;
+        
+        const synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sine" },
+            envelope: { attack: 0.05, decay: 0.1, sustain: 0.2, release: 1 },
+            volume: -10
+        }).toDestination();
+        
+        const noiseSynth = new Tone.NoiseSynth({
+            noise: { type: "pink" },
+            envelope: { attack: 0.01, decay: 0.1, sustain: 0 },
+            volume: -15
+        }).toDestination();
+
+        const errorSynth = new Tone.Synth({
+            oscillator: { type: "triangle" },
+            envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 },
+            volume: -10
+        }).toDestination();
+
+        function initSound() {
+            if (soundInitialized) return;
+            Tone.start();
+            soundInitialized = true;
+            Tone.Destination.mute = isMuted;
+        }
+
+        function playSound(type) {
+            if (!soundInitialized || isMuted) return;
+            try {
+                switch(type) {
+                    case 'draw':
+                        noiseSynth.triggerAttackRelease("32n", "+0.05", 0.5);
+                        synth.triggerAttackRelease("C6", "32n", "+0.05", 0.1);
+                        break;
+                    case 'click':
+                        synth.triggerAttackRelease("G5", "32n", "+0", 0.2);
+                        break;
+                    case 'match':
+                        synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "8n", "+0", 0.3);
+                        break;
+                    case 'error':
+                        errorSynth.triggerAttackRelease("C3", "8n", "+0", 0.3);
+                        break;
+                    case 'pass':
+                        synth.triggerAttackRelease("C4", "16n", "+0", 0.2);
+                        break;
+                    case 'win':
+                        synth.triggerAttackRelease(["C4", "E4", "G4"], "8n", "+0", 0.3);
+                        setTimeout(() => synth.triggerAttackRelease(["E4", "G4", "C5"], "8n", "+0", 0.3), 150);
+                        setTimeout(() => synth.triggerAttackRelease(["G4", "C5", "E5"], "2n", "+0", 0.3), 300);
+                        break;
+                    case 'lose':
+                        synth.triggerAttackRelease("G3", "4n", "+0", 0.3);
+                        setTimeout(() => synth.triggerAttackRelease("Eb3", "4n", "+0", 0.3), 300);
+                        setTimeout(() => synth.triggerAttackRelease("C3", "2n", "+0", 0.3), 600);
+                        break;
+                    case 'draw_game':
+                        synth.triggerAttackRelease(["C4", "Eb4", "G4"], "2n", "+0", 0.3);
+                        break;
+                }
+            } catch (e) {
+                console.warn("Audio playback skipped:", e);
+            }
+        }
+
+        // --- ゲーム状態管理 ---
+        const state = {
+            mode: 'cpu', // 'cpu' | 'pvp'
+            deck: [],
+            players: [
+                { hand: [], score: 0, isCpu: false, name: 'あなた' },
+                { hand: [], score: 0, isCpu: true, name: 'コンピューター' }
+            ],
+            turn: 0,       // 0 or 1
+            phase: 'draw', // 'draw' | 'action'
+            drawnCard: null,
+            isAnimating: false
+        };
+
+        // DOM要素キャッシュ
+        const els = {
+            screens: {
+                title: document.getElementById('screen-title'),
+                game: document.getElementById('screen-game'),
+                result: document.getElementById('screen-result')
+            },
+            areas: [
+                document.getElementById('area-p0'),
+                document.getElementById('area-p1')
+            ],
+            hands: [
+                document.getElementById('hand-p0'),
+                document.getElementById('hand-p1')
+            ],
+            scores: [
+                document.getElementById('score-p0'),
+                document.getElementById('score-p1')
+            ],
+            names: [
+                document.getElementById('name-p0'),
+                document.getElementById('name-p1')
+            ],
+            passBtns: [
+                document.getElementById('btn-pass-p0'),
+                document.getElementById('btn-pass-p1')
+            ],
+            deck: document.getElementById('deck'),
+            deckCount: document.getElementById('deck-count'),
+            drawnCard: document.getElementById('drawn-card'),
+            drawnSlot: document.getElementById('drawn-card-slot'),
+            turnIndicator: document.getElementById('turn-indicator'),
+            modalHelp: document.getElementById('modal-help')
+        };
+
+        // 山札生成（1〜4の数字をバランスよく20枚生成してシャッフル）
+        function generateDeck() {
+            const deck = [];
+            for (let num = 1; num <= 4; num++) {
+                for (let count = 0; count < 5; count++) {
+                    deck.push(num);
+                }
+            }
+            // フィッシャー–イェーツのシャッフル
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        // ゲーム開始処理
+        function startGame(mode) {
+            initSound();
+            playSound('click');
+            
+            state.mode = mode;
+            state.deck = generateDeck();
+            state.players[0] = { hand: [], score: 0, isCpu: false, name: mode === 'cpu' ? 'あなた' : '1プレイヤー' };
+            state.players[1] = { hand: [], score: 0, isCpu: mode === 'cpu', name: mode === 'cpu' ? 'コンピューター' : '2プレイヤー' };
+            
+            // ゲーム開始時に1枚ずつ手札に配る（違う数字になるように調整）
+            const firstCardP0 = state.deck.pop();
+            state.players[0].hand.push(firstCardP0);
+            
+            let p1CardIndex = state.deck.length - 1;
+            for (let i = state.deck.length - 1; i >= 0; i--) {
+                if (state.deck[i] !== firstCardP0) {
+                    p1CardIndex = i;
+                    break;
+                }
+            }
+            const firstCardP1 = state.deck.splice(p1CardIndex, 1)[0];
+            state.players[1].hand.push(firstCardP1);
+
+            state.turn = 0;
+            state.phase = 'draw';
+            state.drawnCard = null;
+            state.isAnimating = false;
+
+            els.names[0].textContent = state.players[0].name;
+            els.names[1].textContent = state.players[1].name;
+            els.drawnCard.classList.add('hidden');
+            
+            // 2人対戦時はP1のパスボタンも表示
+            if (mode === 'pvp') {
+                els.passBtns[1].classList.remove('hidden');
+            } else {
+                els.passBtns[1].classList.add('hidden');
+            }
+
+            // 画面切り替え（タイトル or リザルトからゲーム画面へ）
+            els.screens.title.style.opacity = '0';
+            els.screens.result.style.opacity = '0';
+            
+            setTimeout(() => {
+                els.screens.title.classList.add('hidden');
+                els.screens.result.classList.add('hidden');
+                els.screens.game.classList.remove('hidden');
+                setTimeout(() => {
+                    els.screens.game.style.opacity = '1';
+                }, 50);
+                updateUI();
+                processTurn();
+            }, 400);
+        }
+
+        // --- UI描画とアニメーション ---
+        // カード表面（数字とドット）のHTMLを生成
+        function createCardContent(num) {
+            const dot = `<div class="w-2 h-2 sm:w-3 sm:h-3 bg-black rounded-full flex-shrink-0"></div>`;
+            let dotsHtml = '';
+            
+            if (num === 1) {
+                dotsHtml = `<div class="w-full h-full flex items-center justify-center">${dot}</div>`;
+            } else if (num === 2) {
+                dotsHtml = `<div class="w-full h-full flex flex-col items-center justify-between py-0.5 sm:py-1">${dot}${dot}</div>`;
+            } else if (num === 3) {
+                dotsHtml = `<div class="w-full h-full flex flex-col items-center justify-between py-0.5 sm:py-1">${dot}${dot}${dot}</div>`;
+            } else if (num === 4) {
+                dotsHtml = `
+                <div class="w-full h-full flex justify-between px-0.5 py-0.5 sm:px-1 sm:py-1">
+                    <div class="flex flex-col justify-between">${dot}${dot}</div>
+                    <div class="flex flex-col justify-between">${dot}${dot}</div>
+                </div>`;
+            }
+
+            return `
+            <div class="w-full h-full relative">
+                <div class="absolute top-0.5 left-1 sm:top-1 sm:left-1.5 text-xl sm:text-3xl font-black text-black leading-none">${num}</div>
+                <div class="absolute inset-0 pt-7 pb-1.5 px-2 sm:pt-11 sm:pb-2.5 sm:px-3.5">
+                    ${dotsHtml}
+                </div>
+            </div>`;
+        }
+
+        function updateUI() {
+            // 山札の残り枚数表示
+            els.deckCount.textContent = state.deck.length;
+            els.deck.style.visibility = state.deck.length === 0 ? 'hidden' : 'visible';
+
+            // 引いたカードの表示切り替え
+            if (state.drawnCard !== null && !state.isAnimating) {
+                els.drawnCard.innerHTML = createCardContent(state.drawnCard);
+                els.drawnCard.classList.remove('hidden');
+            } else if (!state.isAnimating) {
+                els.drawnCard.classList.add('hidden');
+            }
+
+            // ターン表示
+            const currentPlayer = state.players[state.turn];
+            els.turnIndicator.textContent = `${currentPlayer.name}の ばん`;
+            if (state.turn === 0) {
+                els.turnIndicator.classList.remove('bg-blue-600');
+                els.turnIndicator.classList.add('bg-red-500');
+            } else {
+                els.turnIndicator.classList.remove('bg-red-500');
+                els.turnIndicator.classList.add('bg-blue-600');
+            }
+            
+            // 山札のアピールアニメーション（人間のドローフェーズ時）
+            if (state.phase === 'draw' && !state.players[state.turn].isCpu && !state.isAnimating) {
+                els.deck.classList.add('poyopoyo');
+            } else {
+                els.deck.classList.remove('poyopoyo');
+            }
+
+            // パスボタンの有効化・無効化
+            [0, 1].forEach(i => {
+                const btn = els.passBtns[i];
+                if (state.turn === i && state.phase === 'action' && !state.players[i].isCpu && !state.isAnimating) {
+                    btn.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-gray-400', 'border-gray-500');
+                    btn.classList.add('bg-red-500', 'hover:bg-red-400', 'border-red-700', 'shadow-md', 'cursor-pointer');
+                    btn.disabled = false;
+                } else {
+                    btn.classList.add('opacity-50', 'cursor-not-allowed', 'bg-gray-400', 'border-gray-500');
+                    btn.classList.remove('bg-red-500', 'hover:bg-red-400', 'border-red-700', 'shadow-md', 'cursor-pointer');
+                    btn.disabled = true;
+                }
+            });
+
+            // 手札の描画
+            [0, 1].forEach(pIndex => {
+                els.hands[pIndex].innerHTML = '';
+                state.players[pIndex].hand.forEach((cardVal, cIndex) => {
+                    const cardEl = document.createElement('div');
+                    cardEl.className = `card-base bg-white text-black rounded-xl shadow-md border-4 border-gray-800 flex flex-col items-center justify-center font-black transition-transform`;
+                    cardEl.innerHTML = createCardContent(cardVal);
+                    cardEl.id = `card-${pIndex}-${cIndex}`;
+                    
+                    // 自分のターンかつアクションフェーズなら選択可能にする
+                    if (state.turn === pIndex && state.phase === 'action' && !state.isAnimating && !state.players[pIndex].isCpu) {
+                        cardEl.classList.add('cursor-pointer', 'hover:-translate-y-2', 'border-blue-500', 'ring-2', 'ring-blue-300');
+                        cardEl.classList.remove('border-gray-800');
+                        cardEl.onclick = () => handleHandClick(pIndex, cIndex);
+                    }
+                    els.hands[pIndex].appendChild(cardEl);
+                });
+            });
+
+            // スコア（星）の描画
+            [0, 1].forEach(pIndex => {
+                els.scores[pIndex].innerHTML = '';
+                for (let i = 0; i < state.players[pIndex].score; i++) {
+                    const star = document.createElement('span');
+                    star.textContent = '⭐';
+                    els.scores[pIndex].appendChild(star);
+                }
+            });
+        }
+
+        // 紙吹雪（星）アニメーション
+        function createConfetti() {
+            for (let i = 0; i < 20; i++) {
+                const star = document.createElement('div');
+                star.textContent = '⭐';
+                star.style.position = 'fixed';
+                star.style.left = (Math.random() * 100) + 'vw';
+                star.style.top = '-50px';
+                star.style.fontSize = (Math.random() * 20 + 24) + 'px';
+                star.style.zIndex = '100';
+                star.style.pointerEvents = 'none';
+                star.style.transition = 'all 1.5s ease-in';
+                star.style.transform = `rotate(${Math.random() * 360}deg)`;
+                document.body.appendChild(star);
+                
+                requestAnimationFrame(() => {
+                    star.style.top = '105vh';
+                    star.style.transform = `rotate(${Math.random() * 720}deg)`;
+                });
+                
+                setTimeout(() => {
+                    star.remove();
+                }, 1500);
+            }
+        }
+
+        // カード移動アニメーション
+        function animateFlying(startEl, endEl, cardNum, isFaceUp, duration, callback) {
+            if (!startEl || !endEl) {
+                if (callback) callback();
+                return;
+            }
+            
+            const startRect = startEl.getBoundingClientRect();
+            const endRect = endEl.getBoundingClientRect();
+
+            const flying = document.createElement('div');
+            flying.className = `fixed z-50 rounded-xl shadow-xl border-4 flex flex-col items-center justify-center font-black transition-all ease-in-out`;
+            flying.style.left = startRect.left + 'px';
+            flying.style.top = startRect.top + 'px';
+            flying.style.width = startRect.width + 'px';
+            flying.style.height = startRect.height + 'px';
+
+            if (isFaceUp) {
+                flying.classList.add('bg-white', 'text-black', 'border-blue-500');
+                flying.innerHTML = createCardContent(cardNum);
+            } else {
+                flying.classList.add('card-pattern', 'border-white');
+                flying.innerHTML = `<span class="text-white font-black text-2xl drop-shadow-md">？</span>`;
+            }
+
+            document.body.appendChild(flying);
+            
+            // リフロー強制
+            flying.offsetHeight;
+            flying.style.transitionDuration = duration + 'ms';
+
+            flying.style.left = endRect.left + 'px';
+            flying.style.top = endRect.top + 'px';
+            flying.style.width = endRect.width + 'px';
+            flying.style.height = endRect.height + 'px';
+
+            flying.addEventListener('transitionend', () => {
+                flying.remove();
+                if (callback) callback();
+            }, { once: true });
+        }
+
+        // --- ターン進行ロジック ---
+        function processTurn() {
+            if (checkGameEnd()) return;
+
+            updateUI();
+            const player = state.players[state.turn];
+
+            if (player.isCpu) {
+                if (state.phase === 'draw') {
+                    setTimeout(() => drawCard(), 900);
+                } else if (state.phase === 'action') {
+                    setTimeout(() => executeCpuAction(), 1300);
+                }
+            }
+        }
+
+        function handleDeckClick() {
+            initSound();
+            if (state.isAnimating || state.phase !== 'draw') return;
+            if (state.players[state.turn].isCpu) return;
+            drawCard();
+        }
+
+        function drawCard() {
+            if (state.deck.length === 0) return;
+            
+            state.isAnimating = true;
+
+            // 手札と被りにくいカードを優先して引く（遊びやすさの工夫）
+            const currentHand = state.players[state.turn].hand;
+            let drawnIndex = state.deck.length - 1;
+            for (let i = state.deck.length - 1; i >= 0; i--) {
+                if (!currentHand.includes(state.deck[i])) {
+                    drawnIndex = i;
+                    break;
+                }
+            }
+            state.drawnCard = state.deck.splice(drawnIndex, 1)[0];
+
+            playSound('draw');
+            updateUI(); 
+
+            els.drawnCard.classList.add('hidden');
+            
+            animateFlying(els.deck, els.drawnSlot, state.drawnCard, true, 400, () => {
+                state.isAnimating = false;
+                state.phase = 'action';
+                updateUI();
+                processTurn();
+            });
+        }
+
+        function handleHandClick(pIndex, cIndex) {
+            if (state.isAnimating || state.phase !== 'action' || state.turn !== pIndex) return;
+            
+            const handCardVal = state.players[pIndex].hand[cIndex];
+            // 合計が5になったらマッチ成功
+            if (handCardVal + state.drawnCard === 5) {
+                executeMatch(pIndex, cIndex);
+            } else {
+                playSound('error');
+                const cardEl = document.getElementById(`card-${pIndex}-${cIndex}`);
+                if (cardEl) {
+                    cardEl.classList.add('shake');
+                    setTimeout(() => cardEl.classList.remove('shake'), 400);
+                }
+            }
+        }
+
+        function executeMatch(pIndex, cIndex) {
+            state.isAnimating = true;
+            playSound('match');
+            createConfetti();
+            
+            const handCardEl = document.getElementById(`card-${pIndex}-${cIndex}`);
+            const scoreEl = els.scores[pIndex];
+            
+            els.drawnCard.classList.add('hidden');
+            if (handCardEl) handCardEl.style.visibility = 'hidden';
+
+            let animationsDone = 0;
+            const onAnimDone = () => {
+                animationsDone++;
+                if (animationsDone === 2) {
+                    state.players[pIndex].hand.splice(cIndex, 1);
+                    state.players[pIndex].score++;
+                    state.drawnCard = null;
+                    state.phase = 'draw';
+                    state.turn = state.turn === 0 ? 1 : 0;
+                    state.isAnimating = false;
+                    
+                    if (!checkGameEnd()) {
+                        processTurn();
+                    }
+                }
+            };
+
+            animateFlying(els.drawnSlot, scoreEl, state.drawnCard, true, 550, onAnimDone);
+            if (handCardEl) {
+                animateFlying(handCardEl, scoreEl, state.players[pIndex].hand[cIndex], true, 550, onAnimDone);
+            } else {
+                onAnimDone();
+            }
+        }
+
+        function handlePassClick(pIndex) {
+            if (state.isAnimating || state.phase !== 'action' || state.turn !== pIndex) return;
+            executePass(pIndex);
+        }
+
+        function executePass(pIndex) {
+            state.isAnimating = true;
+            playSound('pass');
+            
+            els.drawnCard.classList.add('hidden');
+            
+            // 手札の末尾に仮のターゲット枠を追加してアニメーション先にする
+            const tempCard = document.createElement('div');
+            tempCard.className = 'card-base opacity-0';
+            els.hands[pIndex].appendChild(tempCard);
+
+            animateFlying(els.drawnSlot, tempCard, state.drawnCard, true, 400, () => {
+                state.players[pIndex].hand.push(state.drawnCard);
+                state.drawnCard = null;
+                state.phase = 'draw';
+                state.turn = state.turn === 0 ? 1 : 0;
+                state.isAnimating = false;
+                
+                if (!checkGameEnd()) {
+                    processTurn();
+                }
+            });
+        }
+
+        function executeCpuAction() {
+            if (state.phase !== 'action') return;
+            const pIndex = 1; 
+            const hand = state.players[pIndex].hand;
+            
+            let targetIndex = -1;
+            for (let i = 0; i < hand.length; i++) {
+                // 合計が5になるカードを探す
+                if (hand[i] + state.drawnCard === 5) {
+                    targetIndex = i;
+                    break;
+                }
+            }
+
+            if (targetIndex !== -1) {
+                executeMatch(pIndex, targetIndex);
+            } else {
+                executePass(pIndex);
+            }
+        }
+
+        // --- ゲーム終了・リザルト判定 ---
+        function checkGameEnd() {
+            if (state.deck.length === 0 && state.drawnCard === null && state.phase === 'draw') {
+                endGame();
+                return true;
+            }
+            return false;
+        }
+
+        function endGame() {
+            state.isAnimating = true; 
+            updateUI();
+
+            const p0Score = state.players[0].score;
+            const p1Score = state.players[1].score;
+            const titleEl = document.getElementById('result-title');
+            
+            document.getElementById('result-name-p0').textContent = state.players[0].name;
+            document.getElementById('result-name-p1').textContent = state.players[1].name;
+            document.getElementById('result-score-p0').textContent = `${p0Score} こ`;
+            document.getElementById('result-score-p1').textContent = `${p1Score} こ`;
+
+            if (p0Score > p1Score) {
+                titleEl.textContent = state.mode === 'cpu' ? 'かち！' : '1プレイヤーの かち！';
+                titleEl.className = 'text-4xl sm:text-6xl md:text-7xl font-black mb-6 text-red-500 animate-bounce text-center';
+                playSound('win');
+                createConfetti();
+                setTimeout(createConfetti, 500);
+            } else if (p1Score > p0Score) {
+                titleEl.textContent = state.mode === 'cpu' ? 'まけ…' : '2プレイヤーの かち！';
+                titleEl.className = 'text-4xl sm:text-6xl md:text-7xl font-black mb-6 text-blue-600 text-center';
+                playSound(state.mode === 'cpu' ? 'lose' : 'win');
+                if (state.mode !== 'cpu') {
+                    createConfetti();
+                    setTimeout(createConfetti, 500);
+                }
+            } else {
+                titleEl.textContent = 'ひきわけ！';
+                titleEl.className = 'text-4xl sm:text-6xl md:text-7xl font-black mb-6 text-emerald-600 text-center';
+                playSound('draw_game');
+            }
+
+            setTimeout(() => {
+                els.screens.result.classList.remove('hidden');
+                setTimeout(() => {
+                    els.screens.result.style.opacity = '1';
+                }, 50);
+            }, 600);
+        }
+
+        function returnToTitle() {
+            playSound('click');
+            els.screens.game.style.opacity = '0';
+            els.screens.result.style.opacity = '0';
+            setTimeout(() => {
+                els.screens.game.classList.add('hidden');
+                els.screens.result.classList.add('hidden');
+                els.screens.title.classList.remove('hidden');
+                setTimeout(() => {
+                    els.screens.title.style.opacity = '1';
+                }, 50);
+            }, 400);
+        }
+
+        // --- イベントリスナー登録 ---
+        document.getElementById('btn-mode-cpu').addEventListener('click', () => startGame('cpu'));
+        document.getElementById('btn-mode-pvp').addEventListener('click', () => startGame('pvp'));
+        
+        els.deck.addEventListener('click', handleDeckClick);
+        els.passBtns[0].addEventListener('click', () => handlePassClick(0));
+        els.passBtns[1].addEventListener('click', () => handlePassClick(1));
+
+        document.getElementById('btn-restart').addEventListener('click', () => startGame(state.mode));
+        document.getElementById('btn-quit').addEventListener('click', returnToTitle);
+
+        // ミュート切り替えボタン
+        const btnMute = document.getElementById('btn-mute');
+        btnMute.addEventListener('click', () => {
+            initSound();
+            isMuted = !isMuted;
+            Tone.Destination.mute = isMuted;
+            btnMute.textContent = isMuted ? '🔇' : '🔊';
+            if (!isMuted) playSound('click');
+        });
+
+        // あそびかたモーダル制御
+        document.getElementById('btn-help').addEventListener('click', () => {
+            initSound();
+            playSound('click');
+            els.modalHelp.classList.remove('hidden');
+            setTimeout(() => els.modalHelp.style.opacity = '1', 20);
+        });
+
+        document.getElementById('btn-close-help').addEventListener('click', () => {
+            playSound('click');
+            els.modalHelp.style.opacity = '0';
+            setTimeout(() => els.modalHelp.classList.add('hidden'), 300);
+        });
+
+        // --- 長押し・右クリックのコンテキストメニューとダブルタップ拡大を防止 ---
+        document.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+        }, { passive: false });
+
+        let lastTouchEnd = 0;
+        document.addEventListener('touchend', (e) => {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) {
+                e.preventDefault();
+            }
+            lastTouchEnd = now;
+        }, { passive: false });
+    </script>
+</body>
+</html>
